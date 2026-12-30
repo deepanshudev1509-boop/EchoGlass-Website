@@ -23,6 +23,7 @@ export function Navbar() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
         <AppLink
           href="/"
+          ariaLabel="EchoGlass Music app"
           className="font-display text-lg font-semibold tracking-tight text-white whitespace-nowrap shrink-0 transition-opacity hover:opacity-90"
         >
           EchoGlass

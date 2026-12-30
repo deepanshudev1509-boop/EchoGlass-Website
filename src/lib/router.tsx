@@ -53,7 +53,14 @@ export function useRouter() {
   return useContext(RouterContext);
 }
 
-export function setPageMeta(params: { title: string; description: string; noindex?: boolean }) {
+const SITE_ORIGIN = 'https://echo-glass-website.vercel.app';
+
+export function setPageMeta(params: {
+  title: string;
+  description: string;
+  canonicalPath?: string;
+  noindex?: boolean;
+}) {
   document.title = params.title;
 
   const ensureMeta = (attr: 'name' | 'property', key: string, content: string) => {
@@ -66,9 +73,24 @@ export function setPageMeta(params: { title: string; description: string; noinde
     el.setAttribute('content', content);
   };
 
+  const normalizedPath = params.canonicalPath ?? window.location.pathname ?? '/';
+  const canonicalUrl = `${SITE_ORIGIN}${normalizedPath === '/' ? '/' : normalizedPath.replace(/\/+$/, '')}`;
+
+  let canonicalLink = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+  if (!canonicalLink) {
+    canonicalLink = document.createElement('link');
+    canonicalLink.setAttribute('rel', 'canonical');
+    document.head.appendChild(canonicalLink);
+  }
+  canonicalLink.setAttribute('href', canonicalUrl);
+
   ensureMeta('name', 'description', params.description);
   ensureMeta('property', 'og:title', params.title);
   ensureMeta('property', 'og:description', params.description);
+  ensureMeta('property', 'og:url', canonicalUrl);
+  ensureMeta('property', 'og:site_name', 'EchoGlass Music');
+  ensureMeta('name', 'twitter:title', params.title);
+  ensureMeta('name', 'twitter:description', params.description);
 
   const existingRobots = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
   if (params.noindex) {

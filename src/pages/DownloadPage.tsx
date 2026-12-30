@@ -14,9 +14,10 @@ export function DownloadPage() {
 
   useEffect(() => {
     setPageMeta({
-      title: 'Download EchoGlass APK — Latest & Old Versions',
+      title: 'Download EchoGlass Music APK - Latest Version',
       description:
-        'Download the latest EchoGlass Android APK directly from GitHub Releases, view release notes, file sizes, and browse previous versions.',
+        'Download the latest EchoGlass Music Android APK directly from GitHub Releases, view release notes, file sizes, and browse previous versions.',
+      canonicalPath: '/download',
     });
   }, []);
 

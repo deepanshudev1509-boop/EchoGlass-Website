@@ -106,7 +106,7 @@ export function Lightbox({ items, currentIndex, onClose, onChangeIndex }: Lightb
         <div className="flex max-h-[78vh] w-full max-w-4xl items-center justify-center">
           <ImageWithFallback
             src={current.download_url}
-            alt={`EchoGlass app screenshot ${currentIndex + 1}`}
+            alt="EchoGlass Music app"
             className="max-h-[78vh] w-auto max-w-full rounded-2xl object-contain shadow-2xl"
             fallbackClassName="h-[60vh] w-[300px] rounded-2xl"
           />

@@ -70,9 +70,10 @@ export function HomePage() {
 
   useEffect(() => {
     setPageMeta({
-      title: 'EchoGlass — Liquid Glass Music App',
+      title: 'EchoGlass Music - Download APK | Free Music App',
       description:
-        'Download EchoGlass, a liquid glass music player for Android featuring Phonk, Haryanvi, Hindi, and Punjabi music, custom icons, radio, and full customization.',
+        'Download EchoGlass Music APK. Listen to Phonk, Haryanvi, Hindi and Punjabi songs with liquid glass look, radio, custom app icons and full customization. Free Android music app.',
+      canonicalPath: '/',
     });
   }, []);
 
@@ -155,11 +156,15 @@ export function HomePage() {
           </p>
 
           <h1 className="font-display mt-4 text-[clamp(2.4rem,4.6vw,3.9rem)] font-semibold leading-[1.06] tracking-tight text-white [text-wrap:balance]">
-            Liquid glass sound, built for how you listen.
+            EchoGlass Music
           </h1>
 
-          <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-300 sm:text-[17px]">
-            EchoGlass brings Phonk, Haryanvi, Hindi, and Punjabi tracks together
+          <p className="mt-4 max-w-xl text-lg font-medium leading-snug text-blue-100/95">
+            Liquid glass sound, built for how you listen.
+          </p>
+
+          <p className="mt-3 max-w-xl text-base leading-relaxed text-slate-300 sm:text-[17px]">
+            EchoGlass Music brings Phonk, Haryanvi, Hindi, and Punjabi tracks together
             inside a deep-black frosted glass interface with live radio, 20 icon
             styles, and custom icons straight from your gallery.
           </p>
@@ -217,7 +222,7 @@ export function HomePage() {
             <div className="relative h-full min-h-[280px] w-full overflow-hidden rounded-2xl bg-black sm:min-h-[380px]">
               <ImageWithFallback
                 src={HERO_PRISM_SRC}
-                alt="EchoGlass liquid glass acoustic prism with cobalt blue refraction"
+                alt="EchoGlass Music app"
                 loading="eager"
                 className="h-full w-full object-cover"
               />
@@ -306,7 +311,7 @@ export function HomePage() {
               >
                 <ImageWithFallback
                   src={shot.download_url}
-                  alt={`EchoGlass screenshot ${idx + 1}`}
+                  alt="EchoGlass Music app"
                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                 />
                 <div

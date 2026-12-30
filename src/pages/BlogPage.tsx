@@ -15,9 +15,10 @@ export function BlogIndexPage() {
 
   useEffect(() => {
     setPageMeta({
-      title: 'Blog — EchoGlass Music Journal',
+      title: 'Blog | EchoGlass Music',
       description:
         'Ten in-depth articles exploring drift phonk, Haryanvi, Hindi, and Punjabi music, live radio, equalizer tuning, custom icons, and dark glass design.',
+      canonicalPath: '/blog',
     });
   }, []);
 
@@ -116,12 +117,13 @@ export function BlogArticlePage({ slug }: { slug: string }) {
   useEffect(() => {
     if (article) {
       setPageMeta({
-        title: `${article.title} — EchoGlass Blog`,
+        title: `${article.title} | EchoGlass Music`,
         description: article.excerpt,
+        canonicalPath: `/blog/${article.slug}`,
       });
     } else {
       setPageMeta({
-        title: 'Article Not Found — EchoGlass Blog',
+        title: 'Article Not Found | EchoGlass Music',
         description: 'The requested article could not be found.',
       });
     }
