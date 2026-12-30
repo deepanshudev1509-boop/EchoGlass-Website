@@ -27,7 +27,50 @@ export interface GitHubRelease {
   created_at: string;
   published_at: string;
   html_url: string;
+  upload_url: string;
   assets: GitHubAsset[];
+}
+
+export class GitHubApiError extends Error {
+  status: number;
+  body: string;
+  url: string;
+
+  constructor(message: string, status: number, body: string, url: string) {
+    super(message);
+    this.name = 'GitHubApiError';
+    this.status = status;
+    this.body = body;
+    this.url = url;
+  }
+}
+
+export interface TokenTestResult {
+  ok: boolean;
+  status: number;
+  repoFound: boolean;
+  fullName?: string;
+  canPush?: boolean;
+  isPrivate?: boolean;
+  permissions?: {
+    admin?: boolean;
+    maintain?: boolean;
+    push?: boolean;
+    triage?: boolean;
+    pull?: boolean;
+  };
+  responseBody: string;
+}
+
+export function buildReleaseUploadUrl(uploadUrl: string, assetName = 'EchoGlass.apk'): string {
+  const cleaned = uploadUrl.replace(/\{[^}]*\}$/, '').trim();
+  const separator = cleaned.includes('?') ? '&' : '?';
+  return `${cleaned}${separator}name=${encodeURIComponent(assetName)}`;
+}
+
+function formatHttpError(action: string, status: number, rawBody: string): string {
+  const bodyText = rawBody && rawBody.trim() ? rawBody.trim() : '(empty response body)';
+  return `${action} — HTTP ${status}\n${bodyText}`;
 }
 
 export interface GitHubScreenshot {
@@ -109,6 +152,56 @@ function authHeaders(token?: string): Record<string, string> {
   return headers;
 }
 
+export async function testGitHubToken(token: string): Promise<TokenTestResult> {
+  const url = GITHUB_API_BASE;
+  const trimmed = token.trim();
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: authHeaders(trimmed),
+    cache: 'no-store',
+  });
+
+  const rawBody = await res.text();
+
+  if (!res.ok) {
+    return {
+      ok: false,
+      status: res.status,
+      repoFound: res.status !== 404,
+      responseBody: rawBody || '(empty response body)',
+    };
+  }
+
+  let parsed: {
+    full_name?: string;
+    private?: boolean;
+    permissions?: {
+      admin?: boolean;
+      maintain?: boolean;
+      push?: boolean;
+      triage?: boolean;
+      pull?: boolean;
+    };
+  } = {};
+
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    // Leave parsed empty if non-JSON
+  }
+
+  return {
+    ok: true,
+    status: res.status,
+    repoFound: Boolean(parsed.full_name),
+    fullName: parsed.full_name,
+    canPush: Boolean(parsed.permissions?.push),
+    isPrivate: Boolean(parsed.private),
+    permissions: parsed.permissions,
+    responseBody: rawBody,
+  };
+}
+
 export async function fetchLatestRelease(token?: string): Promise<GitHubRelease | null> {
   const res = await fetch(`${GITHUB_API_BASE}/releases/latest`, {
     headers: authHeaders(token),
@@ -116,23 +209,104 @@ export async function fetchLatestRelease(token?: string): Promise<GitHubRelease 
   });
   if (res.status === 404) return null;
   if (!res.ok) {
-    throw new Error(`Unable to fetch latest release (HTTP ${res.status})`);
+    const rawBody = await res.text().catch(() => '');
+    throw new GitHubApiError(
+      formatHttpError('Unable to fetch latest release', res.status, rawBody),
+      res.status,
+      rawBody,
+      `${GITHUB_API_BASE}/releases/latest`
+    );
   }
   return (await res.json()) as GitHubRelease;
 }
 
 export async function fetchAllReleases(token?: string): Promise<GitHubRelease[]> {
-  const res = await fetch(`${GITHUB_API_BASE}/releases`, {
+  const url = `${GITHUB_API_BASE}/releases`;
+  const res = await fetch(url, {
     headers: authHeaders(token),
     cache: 'no-store',
   });
   if (res.status === 404) return [];
   if (!res.ok) {
-    throw new Error(`Unable to fetch releases (HTTP ${res.status})`);
+    const rawBody = await res.text().catch(() => '');
+    throw new GitHubApiError(
+      formatHttpError('Unable to fetch releases', res.status, rawBody),
+      res.status,
+      rawBody,
+      url
+    );
   }
   const data = (await res.json()) as unknown;
   if (!Array.isArray(data)) return [];
   return data.filter((r): r is GitHubRelease => Boolean(r) && !(r as GitHubRelease).draft);
+}
+
+export async function fetchReleaseByTag(params: {
+  token: string;
+  tagName: string;
+}): Promise<GitHubRelease | null> {
+  const encodedTag = encodeURIComponent(params.tagName.trim());
+  const url = `${GITHUB_API_BASE}/releases/tags/${encodedTag}`;
+  const res = await fetch(url, {
+    headers: authHeaders(params.token),
+    cache: 'no-store',
+  });
+  if (res.status === 404) return null;
+  const rawBody = await res.text();
+  if (!res.ok) {
+    throw new GitHubApiError(
+      formatHttpError(`Failed to fetch release for tag ${params.tagName.trim()}`, res.status, rawBody),
+      res.status,
+      rawBody,
+      url
+    );
+  }
+  return JSON.parse(rawBody) as GitHubRelease;
+}
+
+export async function deleteReleaseAsset(params: {
+  token: string;
+  assetId: number;
+  assetName?: string;
+}): Promise<void> {
+  const url = `${GITHUB_API_BASE}/releases/assets/${params.assetId}`;
+  const res = await fetch(url, {
+    method: 'DELETE',
+    headers: authHeaders(params.token),
+  });
+  if (!res.ok && res.status !== 404) {
+    const rawBody = await res.text().catch(() => '');
+    throw new GitHubApiError(
+      formatHttpError(
+        `Failed to delete existing asset ${params.assetName || params.assetId}`,
+        res.status,
+        rawBody
+      ),
+      res.status,
+      rawBody,
+      url
+    );
+  }
+}
+
+export async function deleteGitHubRelease(params: {
+  token: string;
+  releaseId: number;
+}): Promise<void> {
+  const url = `${GITHUB_API_BASE}/releases/${params.releaseId}`;
+  const res = await fetch(url, {
+    method: 'DELETE',
+    headers: authHeaders(params.token),
+  });
+  if (!res.ok && res.status !== 404) {
+    const rawBody = await res.text().catch(() => '');
+    throw new GitHubApiError(
+      formatHttpError(`Failed to delete empty release #${params.releaseId}`, res.status, rawBody),
+      res.status,
+      rawBody,
+      url
+    );
+  }
 }
 
 export async function createGitHubRelease(params: {
@@ -141,7 +315,8 @@ export async function createGitHubRelease(params: {
   releaseName: string;
   body: string;
 }): Promise<GitHubRelease> {
-  const res = await fetch(`${GITHUB_API_BASE}/releases`, {
+  const url = `${GITHUB_API_BASE}/releases`;
+  const res = await fetch(url, {
     method: 'POST',
     headers: {
       ...authHeaders(params.token),
@@ -156,40 +331,35 @@ export async function createGitHubRelease(params: {
     }),
   });
 
+  const rawBody = await res.text();
   if (!res.ok) {
-    let message = `Failed to create release (HTTP ${res.status})`;
-    try {
-      const errData = (await res.json()) as { message?: string; errors?: Array<{ message?: string; code?: string }> };
-      if (errData.message) {
-        message = errData.message;
-        if (errData.errors?.length) {
-          const detail = errData.errors.map((e) => e.message || e.code).filter(Boolean).join(', ');
-          if (detail) message = `${message}: ${detail}`;
-        }
-      }
-    } catch {
-      // Keep default message
-    }
-    throw new Error(message);
+    throw new GitHubApiError(
+      formatHttpError('Failed to create release', res.status, rawBody),
+      res.status,
+      rawBody,
+      url
+    );
   }
 
-  return (await res.json()) as GitHubRelease;
+  return JSON.parse(rawBody) as GitHubRelease;
 }
 
 export function uploadApkToRelease(params: {
   token: string;
-  releaseId: number;
+  uploadUrl: string;
   file: File;
+  assetName?: string;
   onProgress?: (percent: number) => void;
 }): Promise<GitHubAsset> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    const url = `${GITHUB_UPLOADS_BASE}/releases/${params.releaseId}/assets?name=EchoGlass.apk`;
+    const assetName = params.assetName || 'EchoGlass.apk';
+    const url = buildReleaseUploadUrl(params.uploadUrl, assetName);
 
     xhr.open('POST', url, true);
     xhr.setRequestHeader('Authorization', `Bearer ${params.token.trim()}`);
-    xhr.setRequestHeader('Accept', 'application/vnd.github+json');
     xhr.setRequestHeader('Content-Type', 'application/vnd.android.package-archive');
+    xhr.setRequestHeader('Accept', 'application/vnd.github+json');
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && params.onProgress) {
@@ -199,28 +369,61 @@ export function uploadApkToRelease(params: {
     };
 
     xhr.onload = () => {
+      const rawBody = xhr.responseText || '';
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
-          const asset = JSON.parse(xhr.responseText) as GitHubAsset;
+          const asset = JSON.parse(rawBody) as GitHubAsset;
           params.onProgress?.(100);
           resolve(asset);
         } catch {
-          reject(new Error('APK uploaded, but response could not be parsed.'));
+          reject(
+            new GitHubApiError(
+              formatHttpError('APK uploaded, but response could not be parsed', xhr.status, rawBody),
+              xhr.status,
+              rawBody,
+              url
+            )
+          );
         }
       } else {
-        let msg = `APK upload failed (HTTP ${xhr.status})`;
-        try {
-          const err = JSON.parse(xhr.responseText) as { message?: string };
-          if (err.message) msg = err.message;
-        } catch {
-          // Keep default message
-        }
-        reject(new Error(msg));
+        reject(
+          new GitHubApiError(
+            formatHttpError('APK upload failed', xhr.status, rawBody),
+            xhr.status,
+            rawBody,
+            url
+          )
+        );
       }
     };
 
     xhr.onerror = () => {
-      reject(new Error('Network error during APK upload. Check your connection and token permissions.'));
+      const rawBody = xhr.responseText || '';
+      const details = [
+        `Target URL: ${url}`,
+        `HTTP status: ${xhr.status}${xhr.statusText ? ` (${xhr.statusText})` : ''}`,
+        `readyState: ${xhr.readyState}`,
+        `Response body: ${rawBody.trim() || '(none — browser blocked or dropped the request before reading a response, e.g., CORS restriction on uploads.github.com, invalid/missing header, or network/proxy interruption)'}`,
+      ].join('\n');
+      reject(
+        new GitHubApiError(
+          `APK upload request failed — HTTP ${xhr.status}\n${details}`,
+          xhr.status,
+          rawBody,
+          url
+        )
+      );
+    };
+
+    xhr.ontimeout = () => {
+      reject(
+        new GitHubApiError(
+          `APK upload timed out — HTTP ${xhr.status}\nTarget URL: ${url}\nResponse body: ${xhr.responseText || '(none)'}`,
+          xhr.status,
+          xhr.responseText || '',
+          url
+        )
+      );
     };
 
     xhr.send(params.file);

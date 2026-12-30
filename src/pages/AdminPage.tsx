@@ -23,15 +23,20 @@ import {
 import {
   GITHUB_REPO,
   createGitHubRelease,
+  deleteGitHubRelease,
+  deleteReleaseAsset,
   fetchAllReleases,
+  fetchReleaseByTag,
   findApkAsset,
   formatBytes,
   formatDate,
   getStoredToken,
   isValidApkFile,
   setStoredToken,
+  testGitHubToken,
   uploadApkToRelease,
   type GitHubRelease,
+  type TokenTestResult,
 } from '../lib/github';
 import { setPageMeta } from '../lib/router';
 
@@ -48,6 +53,9 @@ export function AdminPage() {
   const [showToken, setShowToken] = useState(false);
   const [tokenNotice, setTokenNotice] = useState<string | null>(null);
   const [missingTokenWarning, setMissingTokenWarning] = useState(false);
+  const [testingToken, setTestingToken] = useState(false);
+  const [tokenTestResult, setTokenTestResult] = useState<TokenTestResult | null>(null);
+  const [tokenTestError, setTokenTestError] = useState<string | null>(null);
   const tokenSectionRef = useRef<HTMLDivElement | null>(null);
 
   // APK upload state
@@ -133,8 +141,35 @@ export function AdminPage() {
     setStoredToken(trimmed);
     setToken(trimmed);
     setMissingTokenWarning(false);
+    setTokenTestResult(null);
+    setTokenTestError(null);
     setTokenNotice(trimmed ? 'GitHub token saved in this browser only.' : 'Token cleared from this browser.');
     setTimeout(() => setTokenNotice(null), 4000);
+  };
+
+  const handleTestToken = async () => {
+    const candidate = tokenDraft.trim() || token.trim();
+    setTokenTestResult(null);
+    setTokenTestError(null);
+    if (!candidate) {
+      setMissingTokenWarning(true);
+      setTokenTestError('Paste your token first before testing.');
+      return;
+    }
+
+    setTestingToken(true);
+    try {
+      const result = await testGitHubToken(candidate);
+      setTokenTestResult(result);
+    } catch (err) {
+      setTokenTestError(
+        err instanceof Error
+          ? err.message
+          : `Request failed: ${String(err)}`
+      );
+    } finally {
+      setTestingToken(false);
+    }
   };
 
   const notifyMissingToken = () => {
@@ -184,37 +219,94 @@ export function AdminPage() {
 
     setPublishing(true);
     setUploadPercent(0);
-    setPublishStage('Creating GitHub release...');
+    setPublishStage('Checking existing release...');
+
+    let release: GitHubRelease | null = null;
+    let createdNewRelease = false;
 
     try {
-      const release = await createGitHubRelease({
+      // If a release with the same tag already exists, reuse it instead of failing.
+      const existingRelease = await fetchReleaseByTag({
         token,
         tagName: cleanVersion,
-        releaseName: cleanVersion,
-        body: releaseNotes.trim() || `EchoGlass ${cleanVersion}`,
       });
+
+      if (existingRelease) {
+        release = existingRelease;
+        const oldApks = (existingRelease.assets || []).filter((asset) =>
+          asset.name.toLowerCase().endsWith('.apk')
+        );
+        if (oldApks.length > 0) {
+          setPublishStage(`Removing old APK from ${cleanVersion}...`);
+          for (const oldApk of oldApks) {
+            await deleteReleaseAsset({
+              token,
+              assetId: oldApk.id,
+              assetName: oldApk.name,
+            });
+          }
+        }
+      } else {
+        setPublishStage('Creating GitHub release...');
+        release = await createGitHubRelease({
+          token,
+          tagName: cleanVersion,
+          releaseName: cleanVersion,
+          body: releaseNotes.trim() || `EchoGlass ${cleanVersion}`,
+        });
+        createdNewRelease = true;
+      }
+
+      if (!release.upload_url) {
+        throw new Error(
+          `Release ${release.tag_name} (id ${release.id}) did not return an upload_url.`
+        );
+      }
 
       setPublishStage('Uploading EchoGlass.apk...');
       await uploadApkToRelease({
         token,
-        releaseId: release.id,
+        uploadUrl: release.upload_url,
         file: apkFile,
+        assetName: 'EchoGlass.apk',
         onProgress: (pct) => {
           setUploadPercent(pct);
         },
       });
 
       setPublishStage('');
-      setPublishSuccess(`Published ${cleanVersion} and attached EchoGlass.apk successfully.`);
+      setPublishSuccess(
+        createdNewRelease
+          ? `Published ${cleanVersion} and attached EchoGlass.apk successfully.`
+          : `Updated existing release ${cleanVersion} with new EchoGlass.apk successfully.`
+      );
       setApkFile(null);
       setVersionName('');
       setReleaseNotes('');
       await loadReleases();
     } catch (err) {
-      setPublishError(
-        err instanceof Error ? err.message : 'Publishing failed. Please verify your GitHub token.'
-      );
+      let message = err instanceof Error ? err.message : String(err);
+
+      // Roll back the empty release we just created so no empty versions remain.
+      if (createdNewRelease && release) {
+        setPublishStage('Upload failed — deleting empty release...');
+        try {
+          await deleteGitHubRelease({
+            token,
+            releaseId: release.id,
+          });
+          message = `${message}\n\nEmpty release "${release.tag_name}" (ID ${release.id}) was deleted automatically.`;
+        } catch (cleanupErr) {
+          const cleanupMsg =
+            cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr);
+          message = `${message}\n\nFailed to delete empty release "${release.tag_name}" (ID ${release.id}):\n${cleanupMsg}`;
+        }
+      }
+
+      setPublishError(message);
+      setUploadPercent(0);
       setPublishStage('');
+      await loadReleases();
     } finally {
       setPublishing(false);
     }
@@ -441,13 +533,21 @@ export function AdminPage() {
             </button>
           </div>
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={handleSaveToken}
               className="glass-cta inline-flex min-h-[48px] flex-1 items-center justify-center rounded-xl px-6 text-sm font-semibold text-white whitespace-nowrap sm:flex-none"
             >
               Save Token
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleTestToken()}
+              disabled={testingToken}
+              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl border border-blue-200/20 bg-white/[0.04] px-5 text-sm font-medium text-slate-200 hover:bg-white/[0.08] disabled:opacity-60 whitespace-nowrap sm:flex-none"
+            >
+              {testingToken ? 'Testing...' : 'Test Token'}
             </button>
             {token && (
               <button
@@ -456,6 +556,8 @@ export function AdminPage() {
                   setTokenDraft('');
                   setStoredToken('');
                   setToken('');
+                  setTokenTestResult(null);
+                  setTokenTestError(null);
                   setTokenNotice('Token cleared from this browser.');
                 }}
                 className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-white/15 bg-white/5 px-4 text-sm text-slate-300 hover:bg-white/10"
@@ -470,6 +572,51 @@ export function AdminPage() {
           <p role="status" className="mt-3 text-xs text-blue-300">
             {tokenNotice}
           </p>
+        )}
+
+        {tokenTestError && (
+          <pre
+            role="alert"
+            className="mt-3 whitespace-pre-wrap break-words rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 font-mono text-xs text-rose-200"
+          >
+            {tokenTestError}
+          </pre>
+        )}
+
+        {tokenTestResult && (
+          <div
+            role="status"
+            className={`mt-3 rounded-xl border p-3.5 text-xs ${
+              tokenTestResult.ok && tokenTestResult.repoFound && tokenTestResult.canPush
+                ? 'border-blue-400/30 bg-blue-500/10 text-blue-100'
+                : 'border-rose-400/30 bg-rose-500/10 text-rose-100'
+            }`}
+          >
+            {tokenTestResult.ok ? (
+              <div className="space-y-1">
+                <p className="font-semibold">
+                  HTTP {tokenTestResult.status} — Repository found:{' '}
+                  {tokenTestResult.repoFound ? `Yes (${tokenTestResult.fullName})` : 'No'}
+                </p>
+                <p>
+                  Push permission:{' '}
+                  <span className="font-semibold">
+                    {tokenTestResult.canPush ? 'Yes (can create releases & upload APKs)' : 'No (read-only — token needs repo/Contents write permission)'}
+                  </span>
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <p className="font-semibold">
+                  HTTP {tokenTestResult.status} — Repository{' '}
+                  {tokenTestResult.repoFound ? 'error' : 'not found or token has no access'}
+                </p>
+                <pre className="whitespace-pre-wrap break-words font-mono text-[11px] opacity-90">
+                  {tokenTestResult.responseBody}
+                </pre>
+              </div>
+            )}
+          </div>
         )}
       </section>
 
@@ -595,9 +742,12 @@ export function AdminPage() {
           )}
 
           {publishError && (
-            <p role="alert" className="text-sm text-rose-300">
+            <pre
+              role="alert"
+              className="whitespace-pre-wrap break-words rounded-2xl border border-rose-400/30 bg-rose-500/10 p-4 font-mono text-xs leading-relaxed text-rose-200"
+            >
               {publishError}
-            </p>
+            </pre>
           )}
 
           {publishSuccess && (
