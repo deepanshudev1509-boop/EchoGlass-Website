@@ -1,0 +1,6 @@
+{
+  "name": "EchoGlass",
+  "description": "Official website and release manager for the EchoGlass liquid glass music app. Download the latest APK for Phonk, Haryanvi, Hindi, and Punjabi music, custom icons, radio, and full customization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
