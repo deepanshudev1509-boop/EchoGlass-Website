@@ -1,5 +1,12 @@
+import { AnnouncementBar } from './components/AnnouncementBar';
+import { DiscoLightBackground } from './components/DiscoLightBackground';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
+import { PointerGlow } from './components/PointerGlow';
+import {
+  WebsiteSettingsProvider,
+  useWebsiteSettings,
+} from './hooks/useWebsiteSettings';
 import { RouterProvider, useRouter } from './lib/router';
 import { AdminPage } from './pages/AdminPage';
 import { BlogArticlePage, BlogIndexPage } from './pages/BlogPage';
@@ -10,6 +17,7 @@ import { DmcaPage, PrivacyPolicyPage, TermsPage } from './pages/LegalPages';
 
 function AppRoutes() {
   const { path } = useRouter();
+  const { settings } = useWebsiteSettings();
 
   const renderPage = () => {
     if (path === '/') return <HomePage />;
@@ -28,18 +36,26 @@ function AppRoutes() {
   };
 
   return (
-    <div className="blue-ambient-field flex min-h-screen flex-col text-[#F1F5FB]">
-      <Navbar />
-      <div className="flex-1">{renderPage()}</div>
-      <Footer />
+    <div className="blue-ambient-field relative flex min-h-screen flex-col text-[#F1F5FB]">
+      <DiscoLightBackground settings={settings.light} />
+      <PointerGlow />
+      <div className="relative z-10 flex min-h-screen flex-col">
+        <AnnouncementBar announcement={settings.announcement} />
+        <Navbar />
+        <div className="flex-1">{renderPage()}</div>
+        <Footer />
+      </div>
     </div>
   );
 }
 
 export default function App() {
   return (
-    <RouterProvider>
-      <AppRoutes />
-    </RouterProvider>
+    <WebsiteSettingsProvider>
+      <RouterProvider>
+        <AppRoutes />
+      </RouterProvider>
+    </WebsiteSettingsProvider>
   );
 }
+

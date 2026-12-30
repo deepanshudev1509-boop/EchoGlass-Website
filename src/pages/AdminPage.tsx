@@ -13,7 +13,11 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { AdminAppIconSection } from '../components/admin/AdminAppIconSection';
+import { AdminDeveloperPhotoSection } from '../components/admin/AdminDeveloperPhotoSection';
+import { AdminLogoSection } from '../components/admin/AdminLogoSection';
 import { AdminScreenshotsSection } from '../components/admin/AdminScreenshotsSection';
+import { AdminWebsiteSettingsSection } from '../components/admin/AdminWebsiteSettingsSection';
 import {
   changeAdminPassword,
   isAdminSessionUnlocked,
@@ -853,6 +857,18 @@ export function AdminPage() {
           )}
         </div>
       </section>
+
+      {/* Website Light & Announcement Bar */}
+      <AdminWebsiteSettingsSection token={token} onMissingToken={notifyMissingToken} />
+
+      {/* Website Logo Manager */}
+      <AdminLogoSection token={token} onMissingToken={notifyMissingToken} />
+
+      {/* App Icon Manager */}
+      <AdminAppIconSection token={token} onMissingToken={notifyMissingToken} />
+
+      {/* Developer Photo Manager */}
+      <AdminDeveloperPhotoSection token={token} onMissingToken={notifyMissingToken} />
 
       {/* Screenshots Manager */}
       <AdminScreenshotsSection token={token} onMissingToken={notifyMissingToken} />

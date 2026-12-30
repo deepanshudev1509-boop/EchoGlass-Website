@@ -1,12 +1,16 @@
 import {
+  ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   ImagePlus,
   Loader2,
+  Save,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useWebsiteSettings } from '../../hooks/useWebsiteSettings';
 import { ImageWithFallback } from '../ImageWithFallback';
 import {
   compressImageToBase64,
@@ -15,9 +19,11 @@ import {
   formatBytes,
   generateScreenshotFileName,
   isValidImageFile,
+  saveWebsiteSettingsToGitHub,
   uploadScreenshotToGitHub,
   type GitHubScreenshot,
 } from '../../lib/github';
+import { sortScreenshotsByOrder } from '../../lib/websiteSettings';
 
 interface QueuedScreenshot {
   id: string;
@@ -45,18 +51,23 @@ export function AdminScreenshotsSection({
   const [uploadingBatch, setUploadingBatch] = useState(false);
   const [selectionError, setSelectionError] = useState<string | null>(null);
 
+  const { settings, setLocalSettings } = useWebsiteSettings();
   const [existing, setExisting] = useState<GitHubScreenshot[]>([]);
   const [loadingExisting, setLoadingExisting] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [deletingSha, setDeletingSha] = useState<string | null>(null);
   const [confirmDeleteSha, setConfirmDeleteSha] = useState<string | null>(null);
+  const [orderDirty, setOrderDirty] = useState(false);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [orderSavedMsg, setOrderSavedMsg] = useState<string | null>(null);
 
   const loadExisting = useCallback(async () => {
     setLoadingExisting(true);
     setLoadError(null);
     try {
       const items = await fetchScreenshots(token);
-      setExisting(items);
+      setExisting(sortScreenshotsByOrder(items, settings.screenshotOrder));
+      setOrderDirty(false);
     } catch (err) {
       setLoadError(
         err instanceof Error ? err.message : 'Unable to load existing screenshots.'
@@ -64,11 +75,56 @@ export function AdminScreenshotsSection({
     } finally {
       setLoadingExisting(false);
     }
-  }, [token]);
+  }, [token, settings.screenshotOrder]);
 
   useEffect(() => {
     void loadExisting();
   }, [loadExisting]);
+
+  const moveScreenshot = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= existing.length) return;
+    setExisting((prev) => {
+      const next = [...prev];
+      const temp = next[index];
+      next[index] = next[target];
+      next[target] = temp;
+      return next;
+    });
+    setOrderDirty(true);
+    setOrderSavedMsg(null);
+  };
+
+  const handleSaveOrder = async () => {
+    if (!token.trim()) {
+      onMissingToken();
+      return;
+    }
+    setSavingOrder(true);
+    setLoadError(null);
+    setOrderSavedMsg(null);
+    const nextOrder = existing.map((s) => s.name);
+    const nextSettings = {
+      ...settings,
+      screenshotOrder: nextOrder,
+    };
+    try {
+      await saveWebsiteSettingsToGitHub({
+        token,
+        settings: nextSettings,
+        commitMessage: 'Reorder app screenshots',
+      });
+      setLocalSettings(nextSettings);
+      setOrderDirty(false);
+      setOrderSavedMsg('Order saved');
+    } catch (err) {
+      setLoadError(
+        err instanceof Error ? err.message : 'Could not save screenshot order.'
+      );
+    } finally {
+      setSavingOrder(false);
+    }
+  };
 
   // Revoke object URLs on unmount to avoid leaking memory on mobile devices
   const queueRef = useRef<QueuedScreenshot[]>([]);
@@ -239,7 +295,7 @@ export function AdminScreenshotsSection({
   const doneCount = queue.filter((q) => q.status === 'done').length;
 
   return (
-    <section className="glass-surface rounded-3xl p-5 sm:p-8">
+    <section className="glass-surface mt-12 rounded-3xl p-5 sm:p-8">
       <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
         <div>
           <h2 className="font-display text-2xl font-semibold text-white">
@@ -421,9 +477,36 @@ export function AdminScreenshotsSection({
 
       {/* Live screenshots currently on the website */}
       <div className="mt-10 border-t border-blue-200/10 pt-8">
-        <h3 className="text-sm font-semibold text-white">
-          Screenshots on website
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-white">
+              Screenshots on website
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Use arrows to reorder how they float and scroll on the home page.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {orderSavedMsg && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {orderSavedMsg}
+              </span>
+            )}
+            {orderDirty && (
+              <button
+                type="button"
+                disabled={savingOrder}
+                onClick={() => void handleSaveOrder()}
+                className="glass-cta inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 text-xs font-semibold text-white disabled:opacity-60"
+              >
+                <Save className="h-3.5 w-3.5" />
+                {savingOrder ? 'Saving...' : 'Save Order'}
+              </button>
+            )}
+          </div>
+        </div>
 
         {loadError && (
           <p role="alert" className="mt-3 text-sm text-rose-300">
@@ -444,7 +527,7 @@ export function AdminScreenshotsSection({
           </p>
         ) : (
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {existing.map((shot) => {
+            {existing.map((shot, idx) => {
               const isConfirming = confirmDeleteSha === shot.sha;
               const isDeleting = deletingSha === shot.sha;
 
@@ -461,13 +544,41 @@ export function AdminScreenshotsSection({
                     />
                   </div>
                   <div className="p-3">
-                    <p className="truncate text-[11px] text-slate-300">{shot.name}</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate text-[11px] text-slate-300">{shot.name}</p>
+                      <span className="shrink-0 text-[10px] font-medium text-slate-500 tabular-nums">
+                        #{idx + 1}
+                      </span>
+                    </div>
                     <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
                       {formatBytes(shot.size)}
                     </p>
 
+                    {existing.length > 1 && (
+                      <div className="mt-2.5 flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={idx === 0 || savingOrder}
+                          onClick={() => moveScreenshot(idx, -1)}
+                          aria-label={`Move screenshot ${idx + 1} left`}
+                          className="inline-flex min-h-[34px] flex-1 items-center justify-center rounded-lg border border-white/15 bg-white/[0.04] text-slate-200 transition-colors hover:bg-white/[0.1] disabled:cursor-not-allowed disabled:opacity-30"
+                        >
+                          <ArrowLeft className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === existing.length - 1 || savingOrder}
+                          onClick={() => moveScreenshot(idx, 1)}
+                          aria-label={`Move screenshot ${idx + 1} right`}
+                          className="inline-flex min-h-[34px] flex-1 items-center justify-center rounded-lg border border-white/15 bg-white/[0.04] text-slate-200 transition-colors hover:bg-white/[0.1] disabled:cursor-not-allowed disabled:opacity-30"
+                        >
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
+
                     {isConfirming ? (
-                      <div className="mt-2.5 flex items-center gap-2">
+                      <div className="mt-2 flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => void handleDelete(shot)}
@@ -495,7 +606,7 @@ export function AdminScreenshotsSection({
                           }
                           setConfirmDeleteSha(shot.sha);
                         }}
-                        className="mt-2.5 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-lg border border-rose-400/25 bg-rose-500/10 px-3 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-500/20"
+                        className="mt-2 inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg border border-rose-400/25 bg-rose-500/10 px-3 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-500/20"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Delete

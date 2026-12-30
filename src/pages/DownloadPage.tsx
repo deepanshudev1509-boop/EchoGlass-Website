@@ -1,5 +1,7 @@
 import { Download, ExternalLink, RefreshCw } from 'lucide-react';
 import { useEffect } from 'react';
+import { QrDownloadCard } from '../components/QrDownloadCard';
+import { ShareButtons } from '../components/ShareButtons';
 import { useReleases } from '../hooks/useReleases';
 import {
   GITHUB_REPO,
@@ -105,11 +107,17 @@ export function DownloadPage() {
               </div>
             </div>
 
-            <div className="border-t border-blue-200/10 pt-6 lg:col-span-5 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-              <h3 className="text-sm font-semibold text-white">What&apos;s new</h3>
-              <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-slate-300">
-                {latestRelease.body?.trim() || 'Performance refinements and general improvements.'}
-              </p>
+            <div className="space-y-5 border-t border-white/10 pt-6 lg:col-span-5 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
+              <div>
+                <h3 className="text-sm font-semibold text-white">What&apos;s new</h3>
+                <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-300">
+                  {latestRelease.body?.trim() || 'Performance refinements and general improvements.'}
+                </p>
+              </div>
+              <ShareButtons compact />
+              <div className="flex justify-start">
+                <QrDownloadCard compact />
+              </div>
             </div>
           </div>
         ) : (

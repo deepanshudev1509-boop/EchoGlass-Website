@@ -1,10 +1,11 @@
 import { AppLink } from '../lib/router';
+import { ShareButtons } from './ShareButtons';
 
 export function Footer() {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="mt-24 border-t border-blue-200/10 bg-[#020408]/90">
+    <footer className="mt-24 border-t border-white/10 bg-[#020408]/90">
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-4">
           <div className="sm:col-span-2 lg:col-span-1">
@@ -18,6 +19,9 @@ export function Footer() {
               Liquid glass music player for Android crafted for Phonk, Haryanvi,
               Hindi, and Punjabi listeners.
             </p>
+            <div className="mt-5">
+              <ShareButtons compact />
+            </div>
           </div>
 
           <div>

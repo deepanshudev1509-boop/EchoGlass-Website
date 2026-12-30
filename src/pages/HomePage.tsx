@@ -10,16 +10,32 @@ import {
   Radio,
   SlidersHorizontal,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AppIcon } from '../components/AppIcon';
+import { BeforeAfterSlider } from '../components/BeforeAfterSlider';
+import { ChangelogTimeline } from '../components/ChangelogTimeline';
+import { ComparisonTable } from '../components/ComparisonTable';
+import { DeveloperSection } from '../components/DeveloperSection';
+import { HeroPhoneShowcase } from '../components/HeroPhoneShowcase';
+import { HowToInstallSection } from '../components/HowToInstallSection';
 import { ImageWithFallback } from '../components/ImageWithFallback';
 import { Lightbox } from '../components/Lightbox';
 import { MusicFeedSection } from '../components/MusicFeedSection';
 import { MusicPlayerBar } from '../components/MusicPlayerBar';
+import { QrDownloadCard } from '../components/QrDownloadCard';
+import { RequestFeatureSection } from '../components/RequestFeatureSection';
+import { ReviewsSection } from '../components/ReviewsSection';
+import { SafeBadgeStrip } from '../components/SafeBadgeStrip';
+import { ShareButtons } from '../components/ShareButtons';
+import { ThemeColorBalls } from '../components/ThemeColorBalls';
+import { UpdateCountdown } from '../components/UpdateCountdown';
 import { useFreshMusic } from '../hooks/useFreshMusic';
 import { useReleases, useScreenshots } from '../hooks/useReleases';
+import { useWebsiteSettings } from '../hooks/useWebsiteSettings';
 import { formatBytes, formatDate } from '../lib/github';
 import { AppLink, setPageMeta } from '../lib/router';
 import type { SongItem } from '../lib/songsService';
+import { sortScreenshotsByOrder } from '../lib/websiteSettings';
 
 const HERO_PRISM_SRC = '/src/assets/images/echoglass_hero_prism_1798603404420.jpg';
 const ICON_TILES_SRC = '/src/assets/images/echoglass_icon_tiles_1798603405580.jpg';
@@ -56,12 +72,38 @@ const SECONDARY_FEATURES = [
 ];
 
 export function HomePage() {
-  const { loading, latestRelease, latestApk, reload: reloadReleases } = useReleases();
-  const { screenshots, reload: reloadScreenshots } = useScreenshots();
+  const { loading, latestRelease, latestApk, allReleases, reload: reloadReleases } = useReleases();
+  const { screenshots: rawScreenshots, reload: reloadScreenshots } = useScreenshots();
+  const { settings, t } = useWebsiteSettings();
   const music = useFreshMusic();
   const [activeSong, setActiveSong] = useState<SongItem | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const stripRef = useRef<HTMLDivElement | null>(null);
+
+  const screenshots = useMemo(
+    () => sortScreenshotsByOrder(rawScreenshots, settings.screenshotOrder),
+    [rawScreenshots, settings.screenshotOrder]
+  );
+
+  const totalDownloads = useMemo(() => {
+    let total = 0;
+    for (const rel of allReleases) {
+      for (const asset of rel.assets ?? []) {
+        if (Number.isFinite(asset.download_count) && asset.download_count > 0) {
+          total += asset.download_count;
+        }
+      }
+    }
+    return total;
+  }, [allReleases]);
+
+  const downloadCountLabel = useMemo(() => {
+    if (totalDownloads <= 0) return null;
+    if (totalDownloads >= 100) {
+      return `${totalDownloads.toLocaleString()}+ Downloads`;
+    }
+    return `${totalDownloads.toLocaleString()} ${totalDownloads === 1 ? 'Download' : 'Downloads'}`;
+  }, [totalDownloads]);
 
   // Pull-to-refresh state (mobile touch gesture at top of Home)
   const pullStartY = useRef<number | null>(null);
@@ -149,27 +191,53 @@ export function HomePage() {
         </div>
       )}
       {/* Hero */}
-      <section className="grid grid-cols-1 items-stretch gap-10 pb-20 pt-10 lg:grid-cols-12 lg:gap-12 lg:pb-24 lg:pt-16">
-        <div className="flex flex-col justify-center lg:col-span-6">
-          <p className="text-sm font-medium text-blue-300/90">
-            Android Music Player · Direct APK
+      <section className="grid grid-cols-1 items-center gap-10 pb-20 pt-8 lg:grid-cols-12 lg:gap-12 lg:pb-24 lg:pt-14">
+        <div className="order-1 flex lg:order-1 lg:col-span-6">
+          <HeroPhoneShowcase
+            screenshots={screenshots}
+            latestReleaseBody={latestRelease?.body}
+            versionLabel={versionLabel}
+            heroFallbackSrc={HERO_PRISM_SRC}
+            onSelectScreenshot={(index) => setLightboxIndex(index)}
+          />
+        </div>
+
+        <div className="order-2 flex flex-col justify-center lg:order-2 lg:col-span-6">
+          <p
+            className="text-sm font-medium"
+            style={{ color: 'rgb(var(--accent-light-rgb, 147, 197, 253))' }}
+          >
+            {t.eyebrow}
           </p>
 
           <h1 className="font-display mt-4 text-[clamp(2.4rem,4.6vw,3.9rem)] font-semibold leading-[1.06] tracking-tight text-white [text-wrap:balance]">
             EchoGlass Music
           </h1>
 
-          <p className="mt-4 max-w-xl text-lg font-medium leading-snug text-blue-100/95">
-            Liquid glass sound, built for how you listen.
+          <p className="mt-4 max-w-xl text-lg font-medium leading-snug text-slate-100">
+            {t.tagline}
           </p>
 
           <p className="mt-3 max-w-xl text-base leading-relaxed text-slate-300 sm:text-[17px]">
-            EchoGlass Music brings Phonk, Haryanvi, Hindi, and Punjabi tracks together
-            inside a deep-black frosted glass interface with live radio, 20 icon
-            styles, and custom icons straight from your gallery.
+            {t.description}
           </p>
 
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="mt-7 flex items-center gap-4">
+            <AppIcon
+              alt="EchoGlass Music app"
+              className="h-16 w-16 rounded-[1.2rem] sm:h-[72px] sm:w-[72px] sm:rounded-[1.35rem]"
+            />
+            <div className="min-w-0">
+              <p className="font-display text-base font-semibold tracking-tight text-white">
+                EchoGlass Music
+              </p>
+              <p className="mt-0.5 text-xs text-slate-400">
+                {hasApk && versionLabel ? `${t.latestPrefix} · ${versionLabel}` : t.officialApp}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
             {hasApk && latestApk ? (
               <a
                 href={latestApk.browser_download_url}
@@ -177,30 +245,32 @@ export function HomePage() {
                 className="glass-cta inline-flex min-h-[54px] items-center justify-center gap-2.5 rounded-xl px-8 py-3.5 text-base font-semibold text-white whitespace-nowrap"
               >
                 <Download className="h-5 w-5" />
-                Download APK
+                {t.downloadApk}
               </a>
             ) : (
               <button
                 type="button"
                 disabled
                 aria-disabled="true"
-                className="inline-flex min-h-[54px] cursor-not-allowed items-center justify-center gap-2.5 rounded-xl border border-blue-200/20 bg-slate-900/80 px-8 py-3.5 text-base font-semibold text-slate-300 whitespace-nowrap"
+                className="inline-flex min-h-[54px] cursor-not-allowed items-center justify-center gap-2.5 rounded-xl border border-white/20 bg-slate-900/80 px-8 py-3.5 text-base font-semibold text-slate-300 whitespace-nowrap"
               >
-                <Download className="h-5 w-5 text-blue-400/70" />
-                {loading ? 'Checking latest release...' : 'Coming soon'}
+                <Download className="h-5 w-5 text-slate-400" />
+                {loading ? t.checkingRelease : t.comingSoon}
               </button>
             )}
 
             <AppLink
               href="/download"
-              className="inline-flex min-h-[54px] items-center justify-center gap-2 rounded-xl border border-blue-200/15 bg-white/[0.03] px-6 py-3.5 text-sm font-medium text-slate-200 transition-colors hover:bg-white/[0.08] hover:text-white whitespace-nowrap"
+              className="inline-flex min-h-[54px] items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.03] px-6 py-3.5 text-sm font-medium text-slate-200 transition-colors hover:bg-white/[0.08] hover:text-white whitespace-nowrap"
             >
-              All versions
+              {t.allVersions}
               <ArrowRight className="h-4 w-4" />
             </AppLink>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-400 tabular-nums">
+          <SafeBadgeStrip apkSizeLabel={latestApk ? formatBytes(latestApk.size) : null} />
+
+          <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-400 tabular-nums">
             {hasApk && latestRelease && latestApk ? (
               <>
                 <span className="text-slate-200 font-medium">{versionLabel}</span>
@@ -208,42 +278,38 @@ export function HomePage() {
                 <span>{formatDate(latestRelease.published_at || latestRelease.created_at)}</span>
                 <span aria-hidden="true">·</span>
                 <span>{formatBytes(latestApk.size)}</span>
+                {downloadCountLabel && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-semibold text-white">{downloadCountLabel}</span>
+                  </>
+                )}
               </>
             ) : loading ? (
-              <span>Fetching latest release from GitHub</span>
+              <span>{t.fetchingRelease}</span>
             ) : (
-              <span>First public APK release will appear here automatically</span>
+              <>
+                <span>{t.firstReleaseSoon}</span>
+                {downloadCountLabel && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-semibold text-white">{downloadCountLabel}</span>
+                  </>
+                )}
+              </>
             )}
           </div>
-        </div>
 
-        <div className="flex lg:col-span-6">
-          <div className="glass-surface relative flex w-full overflow-hidden rounded-3xl p-2">
-            <div className="relative h-full min-h-[280px] w-full overflow-hidden rounded-2xl bg-black sm:min-h-[380px]">
-              <ImageWithFallback
-                src={HERO_PRISM_SRC}
-                alt="EchoGlass Music app"
-                loading="eager"
-                className="h-full w-full object-cover"
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent"
-              />
-              {latestRelease?.body && (
-                <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6">
-                  <p className="text-xs font-medium text-blue-300">
-                    What&apos;s new in {versionLabel}
-                  </p>
-                  <p className="mt-1 line-clamp-2 text-sm text-slate-100">
-                    {latestRelease.body.replace(/\r?\n/g, ' ')}
-                  </p>
-                </div>
-              )}
-            </div>
+          <div className="mt-5">
+            <ShareButtons />
           </div>
+
+          <ThemeColorBalls />
         </div>
       </section>
+
+      {/* Next Update Countdown (auto-hides when unset or past) */}
+      <UpdateCountdown />
 
       {/* Sabse Naye Gaane & Fresh Music Feed */}
       <MusicFeedSection
@@ -268,10 +334,10 @@ export function HomePage() {
           <div className="flex items-end justify-between gap-4">
             <div>
               <h2 className="font-display text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-                Screenshots
+                {t.screenshotsTitle}
               </h2>
               <p className="mt-2 text-sm text-slate-400">
-                Swipe through the app or tap any screen to view full size.
+                {t.screenshotsSubtitle}
               </p>
             </div>
 
@@ -328,11 +394,10 @@ export function HomePage() {
       <section id="features" className="border-t border-blue-200/10 py-20">
         <div className="max-w-2xl">
           <h2 className="font-display text-2xl font-semibold tracking-tight text-white sm:text-4xl [text-wrap:balance]">
-            Built around the genres and customization you actually use
+            {t.featuresTitle}
           </h2>
           <p className="mt-3 text-base leading-relaxed text-slate-400">
-            No bloated social feeds or rigid layouts. EchoGlass focuses on fast
-            regional music discovery, deep dark glass visuals, and full home-screen control.
+            {t.featuresSubtitle}
           </p>
         </div>
 
@@ -420,48 +485,71 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Bottom download banner */}
-      <section className="border-t border-blue-200/10 pt-20">
-        <div className="glass-surface flex flex-col items-start justify-between gap-8 rounded-3xl p-8 sm:p-10 lg:flex-row lg:items-center">
-          <div className="max-w-xl">
+      {/* Comparison Table: EchoGlass vs Big Music Apps */}
+      <ComparisonTable />
+
+      {/* How to Install in 3 simple glass steps */}
+      <HowToInstallSection />
+
+      {/* Before & After Look Comparison */}
+      <BeforeAfterSlider screenshots={screenshots} fallbackSrc={HERO_PRISM_SRC} />
+
+      {/* Changelog Timeline from GitHub Releases */}
+      <ChangelogTimeline releases={allReleases} />
+
+      {/* Auto-sliding Listener Reviews */}
+      <ReviewsSection />
+
+      {/* Request a Song or Feature */}
+      <RequestFeatureSection />
+
+      {/* Bottom download banner with self-generated QR code */}
+      <section className="border-t border-white/10 pt-20">
+        <div className="glass-surface flex flex-col items-center justify-between gap-8 rounded-3xl p-8 sm:p-10 lg:flex-row">
+          <div className="max-w-xl text-center lg:text-left">
             <h2 className="font-display text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-              {hasApk ? `Get EchoGlass ${versionLabel}` : 'Stay ready for the next release'}
+              {hasApk ? `${t.bottomBannerReady} ${versionLabel}` : t.bottomBannerFallback}
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-300 sm:text-base">
               {hasApk && latestApk
                 ? `Direct APK download (${formatBytes(latestApk.size)}) hosted transparently on GitHub Releases.`
                 : 'Releases are published directly through GitHub. Visit the download page to check release history and updates.'}
             </p>
+
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
+              {hasApk && latestApk ? (
+                <a
+                  href={latestApk.browser_download_url}
+                  download
+                  className="glass-cta inline-flex min-h-[50px] items-center justify-center gap-2 rounded-xl px-7 py-3 text-sm font-semibold text-white whitespace-nowrap"
+                >
+                  <Download className="h-4 w-4" />
+                  {t.downloadApk}
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex min-h-[50px] cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-white/20 bg-slate-900/80 px-7 py-3 text-sm font-semibold text-slate-300 whitespace-nowrap"
+                >
+                  {t.comingSoon}
+                </button>
+              )}
+              <AppLink
+                href="/blog"
+                className="inline-flex min-h-[50px] items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-5 py-3 text-sm font-medium text-slate-200 transition-colors hover:bg-white/[0.08] hover:text-white whitespace-nowrap"
+              >
+                {t.readBlog}
+              </AppLink>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {hasApk && latestApk ? (
-              <a
-                href={latestApk.browser_download_url}
-                download
-                className="glass-cta inline-flex min-h-[50px] items-center justify-center gap-2 rounded-xl px-7 py-3 text-sm font-semibold text-white whitespace-nowrap"
-              >
-                <Download className="h-4 w-4" />
-                Download APK
-              </a>
-            ) : (
-              <button
-                type="button"
-                disabled
-                className="inline-flex min-h-[50px] cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-blue-200/20 bg-slate-900/80 px-7 py-3 text-sm font-semibold text-slate-300 whitespace-nowrap"
-              >
-                Coming soon
-              </button>
-            )}
-            <AppLink
-              href="/blog"
-              className="inline-flex min-h-[50px] items-center justify-center rounded-xl border border-blue-200/15 bg-white/[0.03] px-5 py-3 text-sm font-medium text-slate-200 transition-colors hover:bg-white/[0.08] hover:text-white whitespace-nowrap"
-            >
-              Read the blog
-            </AppLink>
-          </div>
+          <QrDownloadCard />
         </div>
       </section>
+
+      {/* Developer section above footer */}
+      <DeveloperSection />
 
       {lightboxIndex !== null && (
         <Lightbox
