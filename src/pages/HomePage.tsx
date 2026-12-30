@@ -13,9 +13,13 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { ImageWithFallback } from '../components/ImageWithFallback';
 import { Lightbox } from '../components/Lightbox';
+import { MusicFeedSection } from '../components/MusicFeedSection';
+import { MusicPlayerBar } from '../components/MusicPlayerBar';
+import { useFreshMusic } from '../hooks/useFreshMusic';
 import { useReleases, useScreenshots } from '../hooks/useReleases';
 import { formatBytes, formatDate } from '../lib/github';
 import { AppLink, setPageMeta } from '../lib/router';
+import type { SongItem } from '../lib/songsService';
 
 const HERO_PRISM_SRC = '/src/assets/images/echoglass_hero_prism_1798603404420.jpg';
 const ICON_TILES_SRC = '/src/assets/images/echoglass_icon_tiles_1798603405580.jpg';
@@ -52,10 +56,17 @@ const SECONDARY_FEATURES = [
 ];
 
 export function HomePage() {
-  const { loading, latestRelease, latestApk } = useReleases();
-  const { screenshots } = useScreenshots();
+  const { loading, latestRelease, latestApk, reload: reloadReleases } = useReleases();
+  const { screenshots, reload: reloadScreenshots } = useScreenshots();
+  const music = useFreshMusic();
+  const [activeSong, setActiveSong] = useState<SongItem | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const stripRef = useRef<HTMLDivElement | null>(null);
+
+  // Pull-to-refresh state (mobile touch gesture at top of Home)
+  const pullStartY = useRef<number | null>(null);
+  const [pullDistance, setPullDistance] = useState(0);
+  const PULL_THRESHOLD = 72;
 
   useEffect(() => {
     setPageMeta({
@@ -77,8 +88,65 @@ export function HomePage() {
     });
   };
 
+  const handleRefreshAll = () => {
+    void Promise.all([music.refreshAll(), reloadReleases(), reloadScreenshots()]);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (window.scrollY <= 2) {
+      pullStartY.current = e.touches[0]?.clientY ?? null;
+    } else {
+      pullStartY.current = null;
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (pullStartY.current === null || music.refreshing) return;
+    const currentY = e.touches[0]?.clientY ?? 0;
+    const delta = currentY - pullStartY.current;
+    if (delta > 0 && window.scrollY <= 2) {
+      setPullDistance(Math.min(110, delta * 0.55));
+    } else if (pullDistance > 0) {
+      setPullDistance(0);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (pullDistance >= PULL_THRESHOLD && !music.refreshing) {
+      handleRefreshAll();
+    }
+    pullStartY.current = null;
+    setPullDistance(0);
+  };
+
   return (
-    <main className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+    <main
+      className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8"
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+    >
+      {/* Pull-to-refresh visual indicator */}
+      {(pullDistance > 12 || music.refreshing) && (
+        <div
+          aria-live="polite"
+          className="flex items-center justify-center overflow-hidden transition-[height] duration-150"
+          style={{ height: `${music.refreshing ? 44 : Math.min(52, pullDistance)}px` }}
+        >
+          <span className="inline-flex items-center gap-2 text-xs font-medium text-blue-300">
+            <span
+              className={`h-3.5 w-3.5 rounded-full border-2 border-blue-400 border-t-transparent ${
+                music.refreshing ? 'animate-spin' : ''
+              }`}
+            />
+            {music.refreshing
+              ? 'Refreshing songs...'
+              : pullDistance >= PULL_THRESHOLD
+              ? 'Release to refresh'
+              : 'Pull down to refresh'}
+          </span>
+        </div>
+      )}
       {/* Hero */}
       <section className="grid grid-cols-1 items-stretch gap-10 pb-20 pt-10 lg:grid-cols-12 lg:gap-12 lg:pb-24 lg:pt-16">
         <div className="flex flex-col justify-center lg:col-span-6">
@@ -171,6 +239,23 @@ export function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Sabse Naye Gaane & Fresh Music Feed */}
+      <MusicFeedSection
+        latestSongs={music.latestSongs}
+        songsByCategory={music.songsByCategory}
+        totalSongCount={music.totalSongCount}
+        refreshing={music.refreshing}
+        quotaReached={music.quotaReached}
+        onRefresh={handleRefreshAll}
+        searchQuery={music.searchQuery}
+        onSearchChange={music.setSearchQuery}
+        searchResults={music.searchResults}
+        searching={music.searching}
+        hasSearched={music.hasSearched}
+        activeSongId={activeSong?.youtubeId ?? null}
+        onPlaySong={setActiveSong}
+      />
 
       {/* Screenshots section — strictly hidden if no screenshots exist in GitHub */}
       {screenshots.length > 0 && (
@@ -381,6 +466,8 @@ export function HomePage() {
           onChangeIndex={setLightboxIndex}
         />
       )}
+
+      <MusicPlayerBar song={activeSong} onClose={() => setActiveSong(null)} />
     </main>
   );
 }
