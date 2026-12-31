@@ -11,11 +11,18 @@
       "headers": [
         { "key": "Content-Type", "value": "text/plain; charset=utf-8" }
       ]
+    },
+    {
+      "source": "/version.json",
+      "headers": [
+        { "key": "Content-Type", "value": "application/json; charset=utf-8" },
+        { "key": "Cache-Control", "value": "no-cache" }
+      ]
     }
   ],
   "rewrites": [
     {
-      "source": "/((?!sitemap\\.xml$|robots\\.txt$|assets/|src/|favicon\\.ico$).*)",
+      "source": "/((?!sitemap\\.xml$|robots\\.txt$|version\\.json$|assets/|src/|favicon\\.ico$).*)",
       "destination": "/index.html"
     }
   ]
